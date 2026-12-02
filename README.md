@@ -1,4 +1,5 @@
 # Tool-Using Terminal Assistant (Custom ReAct Agent Loop)
+**Demo Walkthrough:** [Watch the Screen Recording (`agent_loop.mov`)](https://drive.google.com/file/d/1WBJqxE-xkaEpxEHRNDB6DxV6DHDsDjYG/view?usp=sharing)
 
 A lightweight, zero-framework AI terminal assistant built from scratch in Python. It implements a custom **ReAct (Reason → Act → Observe → Repeat)** agent loop on top of the OpenAI-compatible Chat Completions API, allowing seamless switching between **Google Gemini (Free Tier)** and **local Ollama models** purely through environment configuration.
 
@@ -49,7 +50,7 @@ agent-loop/
 
 ### 2. Clone & Install Dependencies
 ```bash
-git clone <your-public-github-repo-url>
+git clone https://github.com/KhurramDevOps/agent_loop.git
 cd agent-loop
 uv sync
 ```
