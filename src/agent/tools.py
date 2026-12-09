@@ -1,14 +1,29 @@
 import ast
 import json
 import operator
+import os
 import sqlite3
 from pathlib import Path
+from typing import Literal
 import httpx
+from dotenv import load_dotenv
 
-DB_PATH = Path("notes.db")
+load_dotenv()
 
-def _init_db() -> None:
-    with sqlite3.connect(DB_PATH) as conn:
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def get_db_path() -> Path:
+    configured = os.getenv("DB_PATH", "").strip()
+    if not configured:
+        return PROJECT_ROOT / "notes.db"
+    path = Path(configured)
+    return path if path.is_absolute() else PROJECT_ROOT / path
+
+
+def _init_db(db_path: Path) -> None:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(db_path) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS notes (
@@ -19,6 +34,7 @@ def _init_db() -> None:
             )
             """
         )
+
 
 def get_weather(city: str) -> str:
     """Get current temperature, humidity, and wind speed for a city using Open-Meteo.
@@ -62,6 +78,7 @@ def get_weather(city: str) -> str:
     except Exception as exc:
         return json.dumps({"error": f"Weather API failure: {exc}"})
 
+
 _OPERATORS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -72,6 +89,7 @@ _OPERATORS = {
     ast.USub: operator.neg,
 }
 
+
 def _safe_eval(node: ast.AST) -> float:
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
         return float(node.value)
@@ -80,6 +98,7 @@ def _safe_eval(node: ast.AST) -> float:
     if isinstance(node, ast.UnaryOp) and type(node.op) in _OPERATORS:
         return _OPERATORS[type(node.op)](_safe_eval(node.operand))
     raise ValueError("Unsupported mathematical expression")
+
 
 def calculate(expression: str) -> str:
     """Safely evaluate an arithmetic math expression like '(45 * 1.18) / 2' or '2 ** 10'.
@@ -94,38 +113,45 @@ def calculate(expression: str) -> str:
     except Exception as exc:
         return json.dumps({"error": f"Invalid expression '{expression}': {exc}"})
 
-def manage_notes(action: str, title: str = "", content: str = "", query: str = "") -> str:
+
+def manage_notes(
+    action: Literal["add", "list", "search", "delete"],
+    title: str = "",
+    content: str = "",
+    query: str = "",
+) -> str:
     """Create, list, search, or delete persistent notes in a local SQLite database.
 
     Args:
-        action: One of 'add', 'list', 'search', or 'delete'.
+        action: Operation to perform on the notes database.
         title: Note title (required for 'add' and 'delete').
         content: Note body text (required for 'add').
         query: Search keyword (required for 'search').
     """
-    _init_db()
-    action = action.lower().strip()
+    db_path = get_db_path()
+    _init_db(db_path)
+    action_clean = action.lower().strip()
     try:
-        with sqlite3.connect(DB_PATH) as conn:
+        with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row
-            if action == "add":
+            if action_clean == "add":
                 if not title or not content:
                     return json.dumps({"error": "Both 'title' and 'content' are required to add a note."})
                 conn.execute("INSERT INTO notes (title, content) VALUES (?, ?)", (title, content))
                 return json.dumps({"status": "saved", "title": title})
 
-            if action == "list":
+            if action_clean == "list":
                 rows = conn.execute("SELECT id, title, content, created_at FROM notes ORDER BY id DESC").fetchall()
                 return json.dumps({"notes": [dict(r) for r in rows]})
 
-            if action == "search":
+            if action_clean == "search":
                 rows = conn.execute(
                     "SELECT id, title, content, created_at FROM notes WHERE title LIKE ? OR content LIKE ?",
                     (f"%{query}%", f"%{query}%"),
                 ).fetchall()
                 return json.dumps({"matches": [dict(r) for r in rows]})
 
-            if action == "delete":
+            if action_clean == "delete":
                 cur = conn.execute("DELETE FROM notes WHERE title = ?", (title,))
                 return json.dumps({"deleted_count": cur.rowcount, "title": title})
 
